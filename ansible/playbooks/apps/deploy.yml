@@ -92,6 +92,10 @@
         tasks_from: deploy-prepare
       when: (playbook_dir ~ '/../../roles/' ~ _deploy_role ~ '/tasks/deploy-prepare.yml') is file
 
+    - name: Connect the app to its named MQTT broker
+      ansible.builtin.include_tasks: ../../tasks/mqtt/deploy-consumer.yml
+      when: (app_config.app.mqtt | default({})).instance | default('') | length > 0
+
     - name: Provision the app's database on its registered backend
       ansible.builtin.include_tasks: ../../tasks/database/deploy-consumer.yml
       when:
@@ -189,6 +193,8 @@
   tasks:
     - name: Bootstrap the guest
       ansible.builtin.import_tasks: ../../tasks/guest-bootstrap.yml
+      vars:
+        alloy_docker_expected: "{{ hostvars['localhost'].app_config.hosting.method == 'docker' }}"
       when: not (ansible_local.homelab_bootstrapped.bootstrapped | default(false) | bool)
 
     - name: Configure OS update notifications
@@ -287,6 +293,21 @@
     - name: Wire the app services
       ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
       when: _deploy_routed | bool
+
+    # Direct services can request monitoring without publishing a web endpoint.
+    - name: Monitor an unrouted service
+      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
+      vars:
+        wiring_monitor_type: "{{ app_config.routing.monitor_type }}"
+        wiring_monitor_url: >-
+          {{ wiring_upstream_host if app_config.routing.monitor_type == 'port'
+             else wiring_upstream_scheme ~ '://' ~ wiring_upstream_host ~ ':'
+                  ~ (wiring_upstream_port | string) ~ app_config.routing.monitor_path }}
+        wiring_monitor_port: "{{ app_config.app.port }}"
+      when:
+        - not (_deploy_routed | bool)
+        - app_config.routing.monitor_type | default('') in ['port', 'http']
+        - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'
 
     - name: Record the app on its stack host, its own guest or every node of its cluster
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml

@@ -24,6 +24,7 @@ shape -- see config.example/proxmox.yml:
 In Seed mode the Vaultwarden admin token may resolve from the temporary slice-013
 sink. In Vault mode lab-run exports the canonical vault value before this doctor runs.
 """
+from pathlib import Path
 import os
 import re
 import sys
@@ -35,6 +36,10 @@ import yaml
 CONFIG_DIR = sys.argv[1]
 REPO_ROOT = os.path.abspath(sys.argv[2])
 PROBLEMS = []          # (severity, file, key path, message)
+DNS_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns'))
+    if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns', name)))
+
 sys.path.insert(0, os.path.join(REPO_ROOT, "ansible", "scripts"))
 
 from device_mode_validation import validate_device_modes
@@ -410,12 +415,11 @@ else:
                                "must be a mapping (provider, host)")
                     else:
                         estate_provider = estate_dns.get("provider")
-                        if estate_provider not in (None, "", "pihole",
-                                                   "opnsense", "none"):
+                        if estate_provider not in [None, "", *DNS_PROVIDERS]:
                             report("ERROR", "infrastructure.yml",
                                    "domains.%s.dns.provider" % name,
-                                   "%r is not one of pihole, opnsense, none"
-                                   % estate_provider)
+                                   "%r is not one of %s"
+                                   % (estate_provider, ", ".join(DNS_PROVIDERS)))
                         elif estate_provider not in (None, "", "none") \
                                 and not estate_dns.get("instance") \
                                 and not estate_dns.get("host") \
@@ -482,6 +486,31 @@ else:
                                 if isinstance(instance, str)
                             )
 
+    # A pending endpoint is a complete slot config, not an overlay on current.
+    next_choices = yaml.safe_load((Path(REPO_ROOT) / "ansible/vars/providers.yml").read_text())["homelabinfra_provider_choices"]
+    next_choices["dns"] = DNS_PROVIDERS
+    for slot, choices in next_choices.items():
+        current = infra.get(slot) or {}
+        if not isinstance(current, dict) or "next" not in current:
+            continue
+        pending = current["next"]
+        field = slot + ".next"
+        if not isinstance(pending, dict):
+            report("ERROR", "infrastructure.yml", field, "must be a mapping")
+            continue
+        selected = enum(infra, "infrastructure.yml", field + ".provider", choices)
+        if selected and selected != "none":
+            if not pending.get("instance") and not pending.get("host"):
+                report("ERROR", "infrastructure.yml", field,
+                       "requires instance or host, independently of " + slot)
+            if slot not in ("dns", "firewall") and not pending.get("instance"):
+                report("ERROR", "infrastructure.yml", field + ".instance", "is required")
+        identity = lambda block: (block.get("provider", "none"),
+                                  block.get("instance") or block.get("host") or "")
+        if identity(pending) == identity(current):
+            report("ERROR", "infrastructure.yml", field,
+                   field + " names the same provider and instance or host as " + slot)
+
     provider = enum(infra, "infrastructure.yml", "reverse_proxy.provider",
                     ["caddy", "nginx", "none"])
     if provider and provider != "none":
@@ -497,7 +526,7 @@ else:
         need(infra, "infrastructure.yml", "notifications.instance")
 
     provider = enum(infra, "infrastructure.yml", "dns.provider",
-                    ["pihole", "opnsense", "none"])
+                    DNS_PROVIDERS)
     if provider and provider != "none":
         # An in-lab DNS guest is named by instance and resolved from inventory; an
         # external one (the common case -- OPNsense on the router) needs an address.
@@ -736,6 +765,10 @@ for path in app_files:
 
     app_config = data.get("app")
     if isinstance(app_config, dict):
+        mqtt = app_config.get("mqtt", {})
+        if isinstance(mqtt, dict) and mqtt.get("instance") and mqtt.get("host"):
+            report("ERROR", where, "app.mqtt.instance",
+                   "cannot be combined with app.mqtt.host -- choose a named broker or a manual host")
         gpu_device = app_config.get("gpu_device")
         if gpu_device not in (None, ""):
             if not isinstance(gpu_device, str) or not gpu_device.strip():

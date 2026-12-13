@@ -1,4 +1,40 @@
 ---
+# Create a DNS host override in OPNsense Unbound via the OPNsense REST API.
+# Inverse: tasks/providers/dns/opnsense/unwire.yml.
+#
+# Wiring contract (vars supplied by the calling playbook):
+#   wiring_domain:         full domain of the app (e.g. radarr-4k.homelab.example.com);
+#                          split into hostname + zone unless overridden below
+#   wiring_upstream_host:  app IP — the fallback record target when no reverse proxy runs
+#   wiring_app_name:       app instance name (record description only)
+#
+# Optional overrides:
+#   wiring_hostname:    hostname portion            (default: first label of wiring_domain)
+#   wiring_dns_domain:  zone portion                (default: remaining labels)
+#   wiring_ip:          address the record resolves to (default: the reverse proxy's IP
+#                       when one is configured, else wiring_upstream_host — apps are
+#                       reached through the proxy, so the record points there)
+#
+# Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
+#   dns.host            — OPNsense address; bare IPs are assumed https (config.example
+#                         documents dns.host as a plain IP for external, non-inventory hosts)
+#   dns.api_key         — OPNsense API key      (basic-auth username)
+#   dns.api_secret      — OPNsense API secret   (basic-auth password)
+#   dns.validate_certs  — default false: OPNsense ships a self-signed certificate and
+#                         this call stays inside the lab network. Set true once the
+#                         firewall serves a trusted certificate.
+#
+# Endpoints are the settings/* controller (OPNsense 23.1+); the older unbound/host/*
+# paths this slice's README sketched were retired upstream.
+# Docs: https://docs.opnsense.org/development/api/core/unbound.html
+#
+# Idempotent: the current override is located by hostname + domain and the exact
+# homelab-infra description. Old overrides with that same description are removed after
+# the current one is present; operator records with another description are never changed.
+# Absent → addHostOverride, drifted → setHostOverride, identical → no change. Unbound is
+# reconfigured only when something actually changed. Silent no-op when the configured
+# DNS provider is not opnsense.
+
 - name: Wire OPNsense | Create Unbound host override
   when: homelabinfra_infra.dns.provider | default('none') == 'opnsense'
   vars:
@@ -30,7 +66,7 @@
           - homelabinfra_infra.dns.api_key | default('') | length > 0
           - homelabinfra_infra.dns.api_secret | default('') | length > 0
         fail_msg: >-
-          wiring/opnsense.yml needs wiring_domain (an FQDN) plus a record target
+          providers/dns/opnsense/wire.yml needs wiring_domain (an FQDN) plus a record target
           (wiring_ip, a configured reverse proxy, or wiring_upstream_host), and
           dns.api_key + dns.api_secret in config/.generated/facts.yml.
 
@@ -85,6 +121,8 @@
               - _opn_hostname_search.json.rows | type_debug == 'list'
               - _opn_hostname_search.json.rows | select('mapping') | list | length == _opn_hostname_search.json.rows | length
       rescue:
+        # Never interpolate msg, exception, URL, headers, body or invocation from
+        # the protected result. Only emit fixed categories and a coerced integer.
         - name: Wire OPNsense | Report sanitized search failure
           ansible.builtin.fail:
             msg: >-
@@ -107,6 +145,10 @@
               {{ ansible_failed_result.status | default(0) | int }}
             # fetch_url collapses several exception classes to status=-1. Match
             # only known Ansible/Python prefixes, never echo arbitrary error text.
+            # A signature is evidence about the failure text, not a root cause.
+            _opn_failure_message: >-
+              {{ ansible_failed_result.msg | default('', true) | string
+                 | regex_replace('^Status code was -1 and not \[200\]: ', '') }}
             _opn_transport_signature: >-
               {{ 'not-transport' if _opn_failure_status | int != -1
                  else 'tls-certificate' if _opn_failure_message is
@@ -114,9 +156,9 @@
                  else 'tls-protocol' if _opn_failure_message is
                    search('^Request failed: <urlopen error \[SSL: WRONG_VERSION_NUMBER\]')
                  else 'tls-handshake' if _opn_failure_message is
-                   search('^Request failed: <urlopen error \[SSLV3_ALERT_HANDSHAKE_FAILURE|TLSV1_ALERT_PROTOCOL_VERSION|UNEXPECTED_EOF_WHILE_READING\]')
+                   search('^Request failed: <urlopen error \[SSL: (SSLV3_ALERT_HANDSHAKE_FAILURE|TLSV1_ALERT_PROTOCOL_VERSION|UNEXPECTED_EOF_WHILE_READING)\]')
                  else 'name-resolution' if _opn_failure_message is
-                   search('^Request failed: <urlopen error \[Errno -[23\]\] (Name or service not known|Temporary failure in name resolution)')
+                   search('^Request failed: <urlopen error \[Errno -[23]\] (Name or service not known|Temporary failure in name resolution)')
                  else 'connection-refused' if _opn_failure_message is
                    search('^Request failed: <urlopen error \[Errno 111\] Connection refused')
                  else 'proxy-tunnel-rejected' if _opn_failure_message is
@@ -126,9 +168,6 @@
                  else 'peer-closed' if _opn_failure_message is
                    search('^Connection failure: (Remote end closed connection without response|connection was closed before a valid response was received:)')
                  else 'unclassified' }}
-            _opn_failure_message: >-
-              {{ ansible_failed_result.msg | default('', true) | string
-                 | regex_replace('^Status code was -1 and not \[200\]: ', '') }}
 
     - name: Wire OPNsense | Select owned and current-host overrides
       ansible.builtin.set_fact:
@@ -168,7 +207,7 @@
                'rr': 'A',
                'server': _opn_ip,
                'description': _opn_owner_description,
-           }} }}
+             }} }}
 
     - name: Wire OPNsense | Select previous owned overrides
       ansible.builtin.set_fact:

@@ -156,6 +156,15 @@ applications:
     scope: estate
     # Emby owns its admin login and native /config recovery; shared media is external.
 
+  audiobookshelf:
+    name: Audiobookshelf
+    summary: audiobook and podcast server; Deploy creates the root login and read-only book library.
+    deploy_uuid: 1d162177-e8e9-4e0c-83b1-4dcf82637933
+    root: Applications
+    category: Media & Entertainment
+    type: Media Servers
+    scope: estate
+
   navidrome:
     name: Navidrome
     summary: music server over the read-only music library; create its first administrator in its own setup screen.
@@ -295,6 +304,14 @@ applications:
     root: Platform
     category: Monitoring and Notifications
     scope: lab                          # one notification hub for the whole lab
+
+  loki:
+    name: Loki
+    summary: Lab log storage; Grafana reads the registered log endpoint.
+    deploy_uuid: 68944807-0e8b-49cd-8694-0cc6b82728f9
+    root: Platform
+    category: Monitoring and Notifications
+    scope: lab                          # one log store serves every estate
 
   observability:
     name: Observability
@@ -534,6 +551,24 @@ applications:
     # Recordings live on an external retention-sized mount; its dedicated GPU VM owns
     # the iGPU and Coral, so this is not a shared media-stack tenant.
 
+  zigbee2mqtt:
+    name: Zigbee2MQTT
+    summary: Zigbee coordinator bridge; deploy its named Mosquitto first and release the radio from ZHA.
+    deploy_uuid: 83ead252-c027-4cd3-9441-fc2f98f961bf
+    root: Applications
+    category: Home Automation
+    type: Smart Home
+    scope: estate
+
+  mosquitto:
+    name: Mosquitto
+    summary: MQTT broker with authenticated clients and persistent messages.
+    deploy_uuid: 925f767b-f95e-428d-a43b-c7ce23db18c7
+    root: Applications
+    category: Home Automation
+    type: Messaging
+    scope: estate
+
   home-assistant:
     name: Home Assistant
     summary: home automation on its own VM; name the Zigbee coordinator's dedicated USB mapping in the instance config first.
@@ -590,3 +625,47 @@ applications:
     scope: estate
     # ComfyUI owns a GPU-class Docker VM with an exact PCI resource mapping and a large
     # application-consistent model/config archive.
+
+  paperless-ngx:
+    name: Paperless-ngx
+    summary: document scanning, OCR and filing; deploy named PostgreSQL and Redis backends first.
+    deploy_uuid: 5515c7d9-73d9-48c4-b6a9-fabd6f308ec8
+    root: Applications
+    category: Content & Publishing
+    type: Document Management
+    scope: estate
+
+  miniflux:
+    name: Miniflux
+    summary: feed reader on a named PostgreSQL backend (postgresql-miniflux by default).
+    deploy_uuid: cc1aaa60-66cf-4f6d-a124-06340e1773ed
+    root: Applications
+    category: Search & Discovery
+    type: Feed Readers
+    scope: estate
+  mealie:
+    name: Mealie
+    summary: recipes, meal plans and shopping lists with local SQLite storage.
+    deploy_uuid: eee89d1f-c10b-4220-9f80-ffe5994ded69
+    root: Applications
+    category: Household
+    type: Recipes and Meal Planning
+    scope: estate
+
+  radicale:
+    name: Radicale
+    summary: CalDAV and CardDAV calendars and contacts with retained local logins.
+    deploy_uuid: 600997fe-7f25-497c-96d1-8b0dbe072d72
+    root: Applications
+    category: Planning and Collaboration
+    type: Calendars and Contacts
+    scope: estate
+
+  nextcloud:
+    name: Nextcloud
+    summary: file sync and sharing on named PostgreSQL and Redis backends and a declared durable mount.
+    deploy_uuid: 3cfbd9e9-3ca0-428a-81ba-1b1121dd6973
+    root: Applications
+    category: Planning and Collaboration
+    type: File Sync and Sharing
+    scope: estate

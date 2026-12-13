@@ -46,6 +46,9 @@ supports.
 
 ## 3. Canonical `homelabinfra_infra` shape
 
+The `logs.push_url` is the ingestion endpoint (`host` plus `/loki/api/v1/push`);
+log shippers consume it directly. Loki records it at lab scope.
+
 The registry is role-keyed and provider-agnostic. Consumers build derived values
 (e.g. a notification URL) from `host` + `topic`; the registry never stores pre-built URLs.
 Every HTTP-service `host` value is a full base URL **including scheme** (e.g.
@@ -61,6 +64,7 @@ sso:           { provider, instance, host, admin_user }
 notifications: { provider, instance, host, topic }   # NOT ntfy_url — consumers build {{ host }}/{{ topic }}
 monitoring:    { provider, instance, host, admin_user, notification_id }
 metrics:       { provider, instance, host, prometheus_host, admin_user }
+logs:          { provider: loki, instance, host, push_url } # host is the query base URL
 dns:           { provider, host }
 mail:          { provider, host, port, encryption, from_address, from_name, username }
 backups:       { instance, host, datastore, datastore_path, api_token_id }
@@ -211,7 +215,8 @@ their `database` configuration; generated facts contain topology only.
 | `client_hosts` | MySQL/MariaDB only: account-host patterns allowed for provisioned application roles; never use `%` |
 
 **`apps` — named application endpoints.** This optional registry is for app-to-app
-dependencies, not platform wiring. Forgejo publishes its HTTP endpoint and direct Git
+dependencies, not platform wiring. Mosquitto records its broker address as `host` and its
+MQTT listener as `port`, with `provider: mosquitto`, keyed by instance name. Forgejo publishes its HTTP endpoint and direct Git
 SSH port here; Forgejo Runner resolves the named Forgejo instance from this map before
 deploying. It contains topology only — no registration token, admin token, password,
 or other credential-shaped field. Removing an app prunes only its exact key and never

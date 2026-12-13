@@ -69,6 +69,33 @@ actual-budget:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
     native: [tasks/recovery/restore-swap.yml]
+audiobookshelf:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 authentik:
   method: docker
   supported: [docker-lxc, docker-vm, kubernetes]
@@ -943,6 +970,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/provision-app-vm.yml
     - tasks/proxmox/attach-usb-passthrough.yml
     - tasks/stack/find-or-create-host.yml
@@ -965,6 +993,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/register-secret.yml
@@ -983,6 +1012,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/resolve-native-type.yml
     - tasks/proxmox/resolve-instance-guest.yml
     - tasks/proxmox/resolve-native-placement.yml
@@ -1662,6 +1692,33 @@ litellm:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-restore.yml
     native: [tasks/recovery/restore-swap.yml]
+loki:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/uptime-kuma.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/wiring/grafana-loki.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 maintainerr:
   method: kubernetes
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -1902,6 +1959,61 @@ mautic:
     - tasks/recovery/restore-swap.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-restore.yml
+mealie:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
+miniflux:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/database/deploy-consumer.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 mixpost:
   method: kubernetes
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -1978,6 +2090,32 @@ mixpost:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-restore.yml
     native: [tasks/recovery/restore-swap.yml]
+mosquitto:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/uptime-kuma.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 mysql:
   method: native
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -2207,6 +2345,40 @@ navidrome:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
     native: [tasks/recovery/restore-swap.yml]
+nextcloud:
+  method: docker
+  supported: [docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/backup/resolve-pbs-target.yml
+    - tasks/database/deploy-consumer.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/wiring/proxy-sources.yml
+    - tasks/mail/resolve-mail.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker:
+    - tasks/wiring/proxy-sources.yml
+    - tasks/mail/resolve-mail.yml
+    - tasks/recovery/restore-swap.yml
 ntfy:
   method: native
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -2317,6 +2489,7 @@ observability:
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/grafana-loki.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     kubernetes:
@@ -2336,6 +2509,7 @@ observability:
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/grafana-loki.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     native:
@@ -2355,11 +2529,13 @@ observability:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/bootstrap/grafana-repository.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/grafana-loki.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
@@ -2638,6 +2814,35 @@ open-webui:
     - tasks/kubernetes/derive-namespace.yml
     - tasks/kubernetes/recovery-restore.yml
     native: [tasks/recovery/restore-swap.yml]
+paperless-ngx:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/backup/resolve-pbs-target.yml
+    - tasks/database/deploy-consumer.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 plane:
   method: docker
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -3128,6 +3333,33 @@ radarr:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
     native: [tasks/recovery/restore-swap.yml]
+radicale:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/register-secret.yml
+    - tasks/bitwarden/upsert-item.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 redis:
   method: native
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]
@@ -3962,3 +4194,30 @@ wordpress:
     native:
     - tasks/recovery/require-recent-pre-restore-point.yml
     - tasks/recovery/restore-swap.yml
+zigbee2mqtt:
+  method: docker
+  supported: [docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
+    - tasks/proxmox/provision-app-vm.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]

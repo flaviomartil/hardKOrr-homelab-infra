@@ -42,7 +42,6 @@
     _cw_counts: >-
       {{ _cw_counts | combine(
            ({'route': -1} if _cw_proxy not in ['none', 'caddy'] else {})
-           | combine({'dns': -1} if _cw_dns not in ['none', 'opnsense'] else {})
            | combine({'monitor': -1} if _cw_monitor not in ['none', 'uptime_kuma'] else {})
            | combine({'sso_application': -1, 'sso_provider': -1}
                      if _cw_sso not in ['none', 'authentik'] else {})) }}
@@ -70,10 +69,9 @@
     _cw_text: "{{ _cw_caddy.json | default({}) | to_json }}"
   when: _cw_proxy == 'caddy'
 
-- name: Count wiring | Count DNS through provider
-  ansible.builtin.include_tasks: "../providers/dns/{{ homelabinfra_infra.dns.provider }}/count.yml"
+- name: Count wiring | Count DNS records through the selected provider
+  ansible.builtin.include_tasks: "../providers/dns/{{ _cw_dns }}/count.yml"
   when: _cw_dns != 'none'
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Count wiring | Open an Uptime Kuma session
   ansible.builtin.include_tasks: ../kuma/open-session.yml

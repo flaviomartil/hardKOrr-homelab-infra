@@ -168,7 +168,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   (`roles/<app>/`; the exceptions are `role_aliases` in
   [`gate/structure.yml`](../gate/structure.yml)). The `_template-*` roles are the starting
   points for new applications. Roles with a README: [authentik](roles/authentik/README.md),
-  [bazarr](roles/bazarr/README.md), [caddy](roles/caddy/README.md),
+  [audiobookshelf](roles/audiobookshelf/README.md), [bazarr](roles/bazarr/README.md), [caddy](roles/caddy/README.md),
   [comfyui](roles/comfyui/README.md), [deemix](roles/deemix/README.md),
   [forgejo](roles/forgejo/README.md), [forgejo-runner](roles/forgejo-runner/README.md), [frigate](roles/frigate/README.md),
   [home-assistant](roles/home-assistant/README.md), [influxdb](roles/influxdb/README.md), [mariadb](roles/mariadb/README.md), [mysql](roles/mysql/README.md),
@@ -177,11 +177,13 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   [ollama](roles/ollama/README.md), [opnsense](roles/opnsense/README.md), [pbs](roles/pbs/README.md), [pdm](roles/pdm/README.md),
   [plex](roles/plex/README.md), [postgresql](roles/postgresql/README.md), [redis](roles/redis/README.md),
   [qbittorrent](roles/qbittorrent/README.md), [sabnzbd](roles/sabnzbd/README.md), [slskd](roles/slskd/README.md),
-  [servarr](roles/servarr/README.md), [wireguard](roles/wireguard/README.md).
+  [servarr](roles/servarr/README.md), [wireguard](roles/wireguard/README.md),
+  [zigbee2mqtt](roles/zigbee2mqtt/README.md).
 - `vars/` contains Git-managed defaults (`vars/app-defaults/<app>.yml`) and the
   authoritative configuration [contract](vars/CONTRACT.md), split by config file under
-  `vars/contract/`. `vars/providers.yml` is the implemented provider allowlist used by
-  bootstrap and decommission through `tasks/validate-providers.yml`.
+  `vars/contract/`. `vars/providers.yml` lists unmigrated slots; [provider folders](tasks/providers/README.md)
+  supply DNS choices. Both are validated by
+  `tasks/validate-providers.yml` in bootstrap and decommission.
 - `inventory/` and `inventory_plugins/` resolve the managed Proxmox estate into Ansible
   hosts and groups.
 - `scripts/` contains runner entry points and committed helpers used by jobs and tasks.
@@ -190,6 +192,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   `test_plugins/` holds Jinja tests such as `iso_appliance`.
 - `files/` contains controller-side helper programs installed or called by tasks, grouped
   as `files/decommission/`, `files/pbs/`, `files/proxmox/`, `files/recovery/`, and `files/runner/`.
+- `templates/alloy.alloy.j2` defines the guest collector used by bootstrap and Ship Logs.
 - `templates/kubernetes/` holds the shared Kubernetes recovery CronJob and Job and the
   single-container workload.
 
@@ -213,7 +216,7 @@ workload) still allowlist the roles that carry their own copy until their Deploy
 | Compose deploy on a Docker stack host: directories, rendered files, pull, up, health wait | `tasks/stack/compose-deploy.yml` | `compose_project_dir`, optional `compose_template`, `compose_dirs`, `compose_owner`/`_group`, `compose_files` (`src`, `dest`, `mode`), `compose_secrets` (values masked in a failure), `compose_networks`, `compose_pull_policy`, `compose_health` (`url`, `status`, `retries`, `delay`, `headers`) |
 | Restart handler: recreate a Compose project or restart systemd units | `tasks/apps/restart.yml`, included by the role's named handler | `restart_runtime` (`docker` or `native`), `restart_compose_project`, optional `restart_compose_services`, `restart_services` |
 | Single-container Kubernetes workload: PVCs, Deployment, Service, Ingress | `tasks/kubernetes/single-container.yml`, rendering `templates/kubernetes/single-container.yaml.j2` | `k8s_app` (`name`, `image`, `port`, optional `container_port`, `host`, `node_port`, `env`, `volumes`, `extra_volumes`/`_mounts`, `probe`, `security_context`, `resources`, `pod_annotations`, `image_pull_policy`, `command`, `args`), optional `k8s_app_extra_manifest` |
-| Kubernetes workload apply | `tasks/kubernetes/apply-manifest.yml` ([README](tasks/kubernetes/README.md)) | `k8s_manifest`, `k8s_namespace`, `k8s_api_host`, optional `k8s_wait_for` |
+| Kubernetes workload apply | `tasks/kubernetes/apply-manifest.yml` ([README](tasks/kubernetes/README.md)) | `k8s_manifest`, `k8s_namespace`, `k8s_api_host`, optional `k8s_wait_for`, `k8s_manifest_sensitive` for encoded credentials in diff/apply results |
 | Kubernetes external media NFS volumes | `tasks/kubernetes/prepare-media-volumes.yml` ([README](tasks/kubernetes/README.md)) | `k8s_media_shares` entries (`name`, `server`, `path`, `mount_path`, boolean `read_only`); returns `k8s_media_volumes` and `k8s_media_volume_mounts` for workload templates |
 | Kubernetes NodePort claim check | `tasks/kubernetes/claim-node-port.yml` | `k8s_node_port`, `k8s_namespace`, `k8s_api_host`; run before every apply of a NodePort Service |
 | Kubernetes one-shot Job | `tasks/kubernetes/run-job.yml` | `k8s_job_name`, `k8s_namespace` and the rendered Job; returns `k8s_job_succeeded`, `k8s_job_exit_code` and logs, with optional `k8s_job_expected_exit_codes` |
@@ -226,6 +229,7 @@ workload) still allowlist the roles that carry their own copy until their Deploy
 | An app's own Docker VM: reuse or clone, optional dedicated GPU, from a `deploy-provision.yml` hook | `tasks/proxmox/provision-app-vm.yml` | `app_vm_display`, `app_vm_network_app`, `app_vm_gpu`, optional `app_vm_placement_devices` |
 | A media server's iGPU declaration check | `tasks/proxmox/assert-dedicated-igpu.yml` | `igpu_app_display` |
 | Database backend Deploy hooks: native guest placed as a database backend, the `databases` registry entry | `tasks/database/deploy-prepare.yml`, `deploy-record.yml`, from `roles/<engine>/tasks/deploy-prepare.yml` and `deploy-record.yml` | `database_record_fields` (the engine's extra registry fields) |
+| Named MQTT consumer login | `tasks/mqtt/deploy-consumer.yml`, inverse `remove-consumer.yml` | `app.mqtt.instance`; retains the hidden `mqtt_password` and records `mqtt_username` in the consumer’s Vaultwarden item, opens broker egress and passes the connection to the role |
 | Application database provisioning | `tasks/database/provision.yml`; an app on `playbooks/apps/deploy.yml` gets it from `app.database` through `deploy-consumer.yml` | `database_provision_app_instance`, `database_provision_config` |
 | PBS client install, backup, verify, restore | `tasks/backup/pbs-client-install.yml`, `pbs-client-backup.yml`, `pbs-client-restore.yml`, all running `scripts/pbs-client.sh`; pins in `vars/pbs-client.yml`; [image preparation and pin bumps](#pbs-client-images) | `pbs_client_runtime` (`docker` or `native`), `pbs_client_archives`, optional `pbs_client_stop_services` with `pbs_client_compose_project`, `pbs_client_backup_args`, `pbs_client_backup_mounts` (more host directories inside one archive), `pbs_client_keep_last`, `pbs_client_prune`, `pbs_client_restore_args`, `pbs_client_quiesced_hook` |
 | PBS client on the guest, for a recovery script that runs without Ansible (cron) | `tasks/backup/pbs-client-script.yml`, installing `scripts/pbs-client.sh` and the instance's root-only client settings; Docker settings writes build a missing image locally | `pbs_client_runtime`, `pbs_client_config_state` (`present` or `absent`); the script then runs `backup`, `list`, `verify` or `extract` with `PBS_CLIENT_CONFIG` set |

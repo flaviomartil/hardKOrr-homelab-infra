@@ -33,13 +33,14 @@ with tempfile.TemporaryDirectory() as tmp:
     for file in ('app.yml',):
         shutil.copy(ROOT / 'ansible/tasks/wiring' / file, directory / 'tasks' / file)
     for provider, service in [('caddy', 'reverse_proxy'), ('authentik', 'sso'),
-                              ('uptime-kuma', 'monitoring')]:
-        (directory / 'tasks' / f'{provider}.yml').write_text(yaml.safe_dump([
+                              ('uptime-kuma', 'monitoring'), ('pihole', 'dns')]:
+        target = directory / ('providers/dns/pihole/wire.yml' if service == 'dns' else f'tasks/{provider}.yml')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
-    dns_provider = directory / 'providers' / 'dns' / 'pihole'
-    dns_provider.mkdir(parents=True)
-    (dns_provider / 'wire.yml').write_text(yaml.safe_dump([
-        {'ansible.builtin.set_fact': {'seen': '{{ seen + ["dns"] }}'}}]))
+    for dispatcher in ('dns.yml', 'dns-target.yml'):
+        shutil.copy(ROOT / 'ansible/tasks/providers' / dispatcher,
+                    directory / 'providers' / dispatcher)
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))
     order = list(services)
@@ -53,29 +54,32 @@ with tempfile.TemporaryDirectory() as tmp:
         cases.append(({'homelabinfra_infra': {**services, service: {'provider': 'none'}}},
                       [s for s in order if s != service]))
     tasks = []
+    # Undefined infrastructure is also a supported first-deploy input. Run it first:
+    # the real DNS dispatcher publishes homelabinfra_infra as a fact for its target.
+    tasks += [{'ansible.builtin.set_fact': {'seen': []}},
+              {'ansible.builtin.include_tasks': str(directory / 'tasks/app.yml')},
+              {'ansible.builtin.assert': {'that': ['seen == []']}}]
     for overrides, expected in cases:
         tasks += [{'ansible.builtin.set_fact': {'seen': []}},
                   {'ansible.builtin.include_tasks': str(directory / 'tasks/app.yml'),
                    'vars': {'homelabinfra_infra': services, **overrides}},
                   {'ansible.builtin.assert': {'that': ['seen == ' + repr(expected)]}}]
-    # Undefined infrastructure is also a supported first-deploy input.
-    tasks += [{'ansible.builtin.set_fact': {'seen': []}},
-              {'ansible.builtin.include_tasks': str(directory / 'tasks/app.yml')},
-              {'ansible.builtin.assert': {'that': ['seen == []']}}]
     run(tasks, directory)
     shutil.copy(ROOT / 'ansible/tasks/validate-providers.yml', directory / 'tasks')
     shutil.copy(ROOT / 'ansible/vars/providers.yml', directory / 'vars')
     def validate(values, success=True):
         return run([{'ansible.builtin.include_tasks': str(directory / 'tasks/validate-providers.yml'),
                      'vars': {'provider_services': values}}], directory, success)
+    shutil.copytree(ROOT / 'ansible/tasks/providers/dns', directory / 'tasks/providers/dns')
     validate({})
     choices = yaml.safe_load((directory / 'vars/providers.yml').read_text())['homelabinfra_provider_choices']
     assert choices['notifications'] == ['none', 'ntfy']
-    assert choices['dns'] == ['none', 'pihole', 'opnsense']
+    assert 'dns' not in choices
+    choices['dns'] = ['none'] + sorted(p.name for p in (ROOT / 'ansible/tasks/providers/dns').iterdir() if p.is_dir())
     assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
     bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
     assert 'Notifications (ntfy | none)' in bootstrap
-    assert 'DNS provider (pihole | opnsense | none)' in bootstrap
+    assert 'DNS provider ($(dns_provider_choices))' in bootstrap
     assert 'AdGuard' not in bootstrap and 'adguard)' not in bootstrap
     for service, values in choices.items():
         assert 'none' in values
@@ -94,6 +98,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for caller in ('deploy', 'caddy', 'pbs', 'proxmox-datacenter-manager'):
         text = (ROOT / f'ansible/playbooks/apps/{caller}.yml').read_text()
         assert 'tasks/wiring/app.yml' in text
-        assert 'tasks/wiring/uptime-kuma.yml' not in text
+        # Deploy separately monitors unrouted services that have no web wiring.
+        if caller != 'deploy':
+            assert 'tasks/wiring/uptime-kuma.yml' not in text
     assert 'tasks/wiring/app.yml' in (ROOT / 'ansible/roles/wireguard/tasks/deploy-wire.yml').read_text()
 print('shared wiring order, skip matrix and provider validation passed')

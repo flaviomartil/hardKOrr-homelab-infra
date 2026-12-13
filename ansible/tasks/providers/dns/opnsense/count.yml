@@ -1,5 +1,6 @@
 ---
-- name: Count wiring | Search OPNsense host overrides
+# Read-only count; returns _cw_counts.dns, or -1 on API failure.
+- name: Count wiring | Search the OPNsense host overrides
   ansible.builtin.uri:
     url: >-
       {{ (homelabinfra_infra.dns.host if homelabinfra_infra.dns.host is search('^https?://')
@@ -12,11 +13,11 @@
     body_format: json
     body: "{{ {'current': 1, 'rowCount': 1000, 'searchPhrase': wiring_domain.split('.')[0]} }}"
     status_code: [200]
+    timeout: 20
   register: _cw_opn
   failed_when: false
   changed_when: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: _cw_dns == 'opnsense'
 
 - name: Count wiring | Count OPNsense host overrides
   ansible.builtin.set_fact:
@@ -27,4 +28,3 @@
             | selectattr('domain', 'equalto', wiring_domain.split('.')[1:] | join('.'))
             | list | length)
            if _cw_opn.status | default(0) == 200 else -1}) }}
-  when: _cw_dns == 'opnsense'

@@ -6,7 +6,7 @@ role must use for each common operation.
 
 | Directory | What lives there |
 | --- | --- |
-| `apps/` | Loading an app instance's merged config (`load-config.yml`), the restart handler body (`restart.yml`) and the resolve and guest firewall steps of `playbooks/apps/deploy.yml` (`deploy-resolve.yml`, `deploy-firewall.yml`) |
+| `apps/` | Loading an app instance's merged config (`load-config.yml`), the restart handler body (`restart.yml`) and the resolve and guest firewall steps of `playbooks/apps/deploy.yml` (`deploy-resolve.yml`, `deploy-firewall.yml`), guarded durable-mount deletion (`clear-mount.yml`), and exclusive Zigbee radio ownership (`coordinator-ownership.yml`) |
 | `app-wiring/` | App-to-app integration: download clients, *arr registrations, media-server setup, indexer proxies, Open WebUI upstreams |
 | [`caddy/admin.yml`](caddy/admin.yml) | Request Caddy configuration over SSH or kubectl |
 | `backup/` | PBS target resolution and the PBS client (`backup/scripts/pbs-client.sh`) |
@@ -20,10 +20,11 @@ role must use for each common operation.
 | `hosting/` | Hosting-method validation against an app's declared support |
 | `kubernetes/` | Cluster workloads and recovery Jobs ([README](kubernetes/README.md)) |
 | `kuma/` | Uptime Kuma socket.io session and calls |
+| [`mqtt/`](mqtt/README.md) | Named Mosquitto endpoint resolution, consumer logins and password-file reconciliation (`mqtt/scripts/`) |
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
-| [`providers/`](providers/README.md) | Per-slot provider implementations: each provider's wire, unwire, count and account steps |
+| [`providers/`](providers/README.md) | Slot contracts and provider-owned DNS operations: each provider's wire, unwire, count and account steps |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |
