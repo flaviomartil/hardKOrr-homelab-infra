@@ -1,0 +1,53 @@
+---
+# Librarian instance config.
+# Copy to config/apps/librarian.yml (or librarian-<estate>.yml for an estate instance).
+# Only set values that differ from the defaults in vars/app-defaults/librarian.yml.
+# This file persists after removal — it is your restore point for re-deploying.
+#
+# Filename = instance name. The filename you becomes the hostname,
+# Caddy subdomain (librarian.yourdomain.com), and Authentik app name.
+
+# ── Hosting method ────────────────────────────────────────────────
+# hosting:
+#   method: native  # override only when different from the app default
+
+# ── Proxmox resource overrides ────────────────────────────────────
+# Uncomment and change only what you need. All values have sensible defaults.
+# proxmox:
+#   cores: 4
+#   memory: 4096    # MB
+#   network: default  # OVERRIDE ONLY. Which `networks:` entry in config/proxmox.yml
+#                     # one per VLAN. Normally leave it out: the network follows from
+#                     # scope, so a `scope: lab` app goes on `shared` and everything
+#                     # else on its estate's network, if you declared them.
+#   pool: apps        # which pool inside that network to allocate from. Must be
+#                     # declared there; a native app otherwise inherits the pool
+#                     # named after its stack, if one exists
+#   ip_address: ""    # pin this instance to an exact address. Honoured as written or
+#                     # refused with the conflict named — never quietly replaced.
+#                     # Leave unset unless something outside the lab points at it
+
+# ── App-specific config ────────────────────────────────────────────
+# app:
+#   port: 8080         # override only when needed
+
+# ── Routing ────────────────────────────────────────────────────────
+# routing:
+#   proxy: internal        # internal | external — WHICH reverse proxy handles this app
+#   access: internal       # internal | public — who may reach it. internal keeps the
+#                          # route inside reverse_proxy.internal_cidrs; public opens it to
+#                          # every source address, i.e. the internet on a WAN-facing proxy
+#   identity: catalog      # none | catalog | oidc | forward_auth
+#                          #   none         — no Authentik object at all
+#                          #   catalog      — Authentik launch tile; app keeps its own login
+#                          #   oidc         — OAuth2 provider; app consumes client_id/secret
+#                          #   forward_auth — Authentik login enforced at the reverse proxy
+#   subdomain: librarian   # hostname on the domain (default: the instance name)
+
+# ── Maintenance schedule override ────────────────────────────────────
+# When THIS app may be disrupted — rebooted, or its container restarted after an
+# update. Inherited from the stack, the estate, and finally the lab-wide default in
+# config/infrastructure.yml; set it here only when this app differs.
+#
+# maintenance:
+#   schedule: never      # never disrupt automatically — pull updates and notify only

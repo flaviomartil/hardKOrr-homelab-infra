@@ -592,6 +592,15 @@ applications:
     # Ollama owns a GPU-class Docker VM with an exact PCI resource mapping and a large
     # application-consistent model/config archive.
 
+  librarian:
+    name: Librarian
+    summary: search service over agent session history and notes
+    root: Applications
+    category: AI and Machine Learning
+    type: Knowledge Search
+    scope: estate
+    extra: [migrate]
+
   litellm:
     name: LiteLLM
     summary: model gateway on a named PostgreSQL backend; store provider keys in its Vaultwarden item first.

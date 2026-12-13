@@ -1,0 +1,7 @@
+---
+# Deploy one librarian instance: playbooks/apps/deploy.yml does the work,
+# per-app behavior is in roles/librarian and vars/app-defaults/librarian.yml.
+- name: Deploy librarian
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: librarian

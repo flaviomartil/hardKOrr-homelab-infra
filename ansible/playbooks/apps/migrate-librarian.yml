@@ -1,0 +1,263 @@
+---
+# Migrate an existing Librarian instance into a lab instance.
+#
+# Usage:
+#   ansible-playbook -i inventory/ playbooks/apps/migrate-librarian.yml \
+#     -e instance=librarian-1080p \
+#     -e source_host=192.168.1.15 \
+#     -e source_index_path=/var/lib/librarian/index.sqlite \
+#     -e source_sources_path=/var/lib/librarian/sessions
+#
+# This playbook copies the source Librarian's index database and session sources
+# into the target lab instance, setting the correct owner and modes so the
+# indexing jobs can read them. The source app is left running and unchanged.
+#
+# A MIGRATION IS NOT A CUTOVER — the source app keeps running on the same
+# library, so until you retire it deliberately, two instances are writing one
+# library. That step is yours.
+
+# ── Play 1: Resolve both ends ──────────────────────────────────────────────────
+- name: "Migrate Librarian | Resolve"
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  pre_tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+    - name: Assert the migration inputs are provided
+      ansible.builtin.assert:
+        that:
+          - instance is defined and instance | length > 0
+          - source_host is defined and source_host | length > 0
+          - source_index_path is defined and source_index_path | length > 0
+          - source_sources_path is defined and source_sources_path | length > 0
+        fail_msg: >-
+          Provide all four: -e instance=<new instance name>
+          -e source_host=<address of the existing app>
+          -e source_index_path=<its index database path, e.g. /var/lib/librarian/index.sqlite>
+          -e source_sources_path=<its sessions directory, e.g. /var/lib/librarian/sessions>
+
+    - name: Refresh inventory to get current Proxmox state
+      ansible.builtin.meta: refresh_inventory
+
+  tasks:
+    # The target is the guest the app already runs on, resolved by its APPLICATION tag
+    # `_<instance>`. That is what the deploy stamped on the stack host it chose, so this
+    # never has to re-derive which estate's stack host that was. A migration onto a host
+    # that does not exist yet is a migration onto nothing, so this refuses rather than
+    # creating one — run the app's Deploy job first, then migrate onto it.
+    - name: Resolve the application's inventory group
+      ansible.builtin.include_tasks: ../../tasks/proxmox/tag-group.yml
+      vars:
+        tag_group_tag: "_{{ instance }}"
+
+    - name: Locate the host this instance runs on
+      ansible.builtin.set_fact:
+        _ms_stack_hosts: "{{ groups[tag_group_name] | default([]) }}"
+
+    - name: Assert the stack host exists
+      ansible.builtin.assert:
+        that: _ms_stack_hosts | length > 0
+        fail_msg: >-
+          No Proxmox guest is tagged _{{ instance }}. Run the app's Deploy job
+          first — it creates the stack host, mounts the lab's storage onto it and
+          stands the app up — then migrate the old configuration onto it and
+          deploy once more.
+
+    - name: Add the stack host to the migration target group
+      ansible.builtin.add_host:
+        name: "{{ _ms_stack_hosts[0] }}"
+        groups: migrate_target
+        ansible_host: "{{ hostvars[_ms_stack_hosts[0]].ansible_host }}"
+        ansible_user: "{{ homelabinfra_config.ansible.ssh_user }}"
+      changed_when: false
+
+    # The source host the app currently runs on, resolved by its tag
+    - name: Add the source host to the migration source group
+      ansible.builtin.add_host:
+        name: migrate_source
+        groups: migrate_source
+        ansible_host: "{{ source_host }}"
+        ansible_user: "{{ homelabinfra_config.ansible.ssh_user }}"
+      changed_when: false
+
+
+# ── Play 2: Archive the source configuration ─────────────────────────────────────
+- name: "Migrate Librarian | Archive the source index and sources"
+  hosts: migrate_source
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Assert the source index database exists
+      ansible.builtin.stat:
+        path: "{{ source_index_path }}"
+      register: _ms_source_index
+
+    - name: Fail when the source index is missing
+      ansible.builtin.assert:
+        that: _ms_source_index.stat.exists
+        fail_msg: >-
+          {{ source_index_path }} does not exist on {{ source_host }}.
+          That path is the Librarian index database.
+
+    - name: Assert the source sources directory exists
+      ansible.builtin.stat:
+        path: "{{ source_sources_path }}"
+      register: _ms_source_sources
+
+    - name: Fail when the source sources directory is missing
+      ansible.builtin.assert:
+        that: _ms_source_sources.stat.exists
+        fail_msg: >-
+          {{ source_sources_path }} does not exist on {{ source_host }}.
+          That path is the Librarian session sources directory.
+
+    - name: Archive the source index database
+      community.general.archive:
+        path: "{{ source_index_path }}"
+        dest: "/tmp/librarian-migrate-{{ instance }}.index.tar.gz"
+        format: gz
+        mode: "0600"
+
+    - name: Archive the source sessions directory
+      community.general.archive:
+        path: "{{ source_sources_path }}/"
+        dest: "/tmp/librarian-migrate-{{ instance }}.sources.tar.gz"
+        format: gz
+        exclude_path:
+          - "{{ source_sources_path }}/.git"
+          - "{{ source_sources_path }}/.gitignore"
+        mode: "0600"
+
+    - name: Fetch the index archive to the control node
+      ansible.builtin.fetch:
+        src: "/tmp/librarian-migrate-{{ instance }}.index.tar.gz"
+        dest: "/tmp/librarian-migrate-{{ instance }}.index.tar.gz"
+        flat: true
+
+    - name: Fetch the sources archive to the control node
+      ansible.builtin.fetch:
+        src: "/tmp/librarian-migrate-{{ instance }}.sources.tar.gz"
+        dest: "/tmp/librarian-migrate-{{ instance }}.sources.tar.gz"
+        flat: true
+
+
+# ── Play 3: Restore onto the stack host ────────────────────────────────────────
+- name: "Migrate Librarian | Restore onto the lab instance"
+  hosts: migrate_target
+  become: true
+  gather_facts: true
+
+  vars:
+    _ms_config_path: "/opt/{{ instance }}/config"
+    _ms_index_dest: "{{ _ms_config_path }}/index.sqlite"
+    _ms_sources_dest: "{{ _ms_config_path }}/sessions"
+
+  tasks:
+    # The container is stopped rather than left running: the app would be writing
+    # to the database being replaced underneath it. Absent container, absent
+    # problem — this is also the normal case, when the migration runs before the
+    # first deploy.
+    - name: Stop the target container if it is already running
+      community.docker.docker_container:
+        name: "{{ instance }}"
+        state: stopped
+      failed_when: false
+
+    - name: Ensure the instance configuration directory exists
+      ansible.builtin.file:
+        path: "{{ _ms_config_path }}"
+        state: directory
+        owner: "{{ puid | default(1000) }}"
+        group: "{{ pgid | default(1000) }}"
+        mode: "0750"
+
+    # Preserve any existing configuration
+    - name: Preserve any existing index database
+      ansible.builtin.command:
+        cmd: "mv {{ _ms_index_dest }} {{ _ms_index_dest }}.replaced-{{ ansible_date_time.epoch }}"
+      args:
+        removes: "{{ _ms_index_dest }}"
+      register: _ms_preserved_index
+      changed_when: _ms_preserved_index.rc == 0
+
+    - name: Preserve any existing sources directory
+      ansible.builtin.command:
+        cmd: "mv {{ _ms_sources_dest }} {{ _ms_sources_dest }}.replaced-{{ ansible_date_time.epoch }}"
+      args:
+        removes: "{{ _ms_sources_dest }}/.exists"
+      register: _ms_preserved_sources
+      changed_when: _ms_preserved_sources.rc == 0
+
+    - name: Recreate the instance configuration directory
+      ansible.builtin.file:
+        path: "{{ _ms_config_path }}"
+        state: directory
+        owner: "{{ puid | default(1000) }}"
+        group: "{{ pgid | default(1000) }}"
+        mode: "0750"
+
+    - name: Restore the source index database
+      ansible.builtin.unarchive:
+        src: "/tmp/librarian-migrate-{{ instance }}.index.tar.gz"
+        dest: "{{ _ms_config_path }}"
+        owner: "{{ puid | default(1000) }}"
+        group: "{{ pgid | default(1000) }}"
+        mode: "0600"
+
+    - name: Restore the source sessions directory
+      ansible.builtin.unarchive:
+        src: "/tmp/librarian-migrate-{{ instance }}.sources.tar.gz"
+        dest: "{{ _ms_config_path }}"
+        owner: "{{ puid | default(1000) }}"
+        group: "{{ pgid | default(1000) }}"
+        recurse: true
+        mode: "0750"
+
+    # Give the configuration to the container's user
+    - name: Give the configuration to the container's user
+      ansible.builtin.file:
+        path: "{{ _ms_config_path }}"
+        state: directory
+        owner: "{{ puid | default(1000) }}"
+        group: "{{ pgid | default(1000) }}"
+        recurse: true
+
+    - name: Verify the source's index database resolves here
+      ansible.builtin.stat:
+        path: "{{ _ms_index_dest }}"
+      register: _ms_index_check
+
+    - name: Assert the restored index database exists
+      ansible.builtin.assert:
+        that: _ms_index_check.stat.exists
+        fail_msg: >-
+          The migrated index database does not exist at {{ _ms_index_dest }} on this
+          stack host. The archive may be corrupt or the paths may not match.
+
+    - name: Report what was migrated
+      ansible.builtin.debug:
+        msg: >-
+          {{ instance }} now holds the index database from {{ source_host }},
+          including {{ _ms_index_check.stat.size | human_readable }}
+          byte(s) and {{ _ms_sources_dest | default('n/a') | default('n/a') }}
+          session source folder(s). Run the Deploy job for this app: it starts
+          the app on the migrated database and asserts it came up usable. The
+          source app on {{ source_host }} is running and unchanged.
+
+
+# ── Play 4: Record the pre-migration address ────────────────────────────────────
+- name: "Migrate Librarian | Record the pre-migration address"
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  tasks:
+    - name: Report what the peers will do on the next wiring run
+      ansible.builtin.debug:
+        msg: >-
+          {{ instance }} has been migrated from {{ source_host }} with index and
+          sources restored. The indexing job will now read the source's data.
