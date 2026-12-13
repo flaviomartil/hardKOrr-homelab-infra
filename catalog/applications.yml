@@ -517,8 +517,16 @@ applications:
     category: Developer Tools
     type: CI
     scope: estate
-    # The runner has a Docker-in-Docker sidecar and registration state, so a generic
+    # The runner has a Docker-in-DDD sidecar and registration state, so a generic
     # single-container image rollback would not be a safe recovery operation.
+    exclude: [rollback]
+  github-runner:
+    name: GitHub Runner
+    summary: self-hosted GitHub Actions runners for homelab repositories
+    root: Applications
+    category: Developer Tools
+    type: CI
+    scope: estate
     exclude: [rollback]
   actual-budget:
     name: Actual Budget

@@ -1,0 +1,130 @@
+---
+# GitHub Runner | Register runners for listed repositories.
+# Reads the GitHub token from the app's Vaultwarden item as github_token.
+- name: GitHub Runner | Read the GitHub token from Vaultwarden
+  ansible.builtin.set_fact:
+    _forgegh_runner_github_token: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).github_token
+         | default('', true) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner | Assert the GitHub token is available
+  ansible.builtin.assert:
+    that: _forgegh_runner_github_token | length > 0
+    fail_msg: >-
+      GitHub token for {{ instance }} is unavailable. Store a fine-grained personal
+      access token with "Administration (write)" permission on the listed repositories
+      in Vaultwarden item homelab-infra/apps/{{ instance }} as github_token; do not
+      add it to config/apps or generated facts.
+
+- name: GitHub Runner | List configured repositories
+  ansible.builtin.set_fact:
+    _forgegh_runner_repos: >-
+      {{ (app_config.github | default({})).repositories | default([])
+         | default([]) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner | Create registration token for first repository
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ _forgegh_runner_repos[0].owner }}/{{ _forgegh_runner_repos[0].name }}/actions/runners/registration-token"
+    method: POST
+    headers:
+      Authorization: "token {{ _forgegh_runner_github_token }}"
+    status_code: [200, 403, 404]
+  register: _forgegh_runner_token_response
+  no_log: true
+  failed_when: false
+  run_once: true
+
+- name: GitHub Runner | Fail if registration token cannot be created
+  ansible.builtin.assert:
+    that: _forgegh_runner_token_response.status == 200
+    fail_msg: >-
+      GitHub API returned HTTP {{ _forgegh_runner_token_response.status | default('none') }}
+      creating registration token.
+      Check the github_token in Vaultwarden item homelab-infra/apps/{{ instance }}.
+  when: _forgegh_runner_token_response.status != 200
+
+- name: GitHub Runner | Extract registration token
+  ansible.builtin.set_fact:
+    _forgegh_runner_registration_token: >-
+      {{ _forgegh_runner_token_response.json.token
+         | default('', true) }}
+  no_log: true
+
+- name: GitHub Runner | List existing runners
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ _forgegh_runner_repos[0].owner }}/{{ _forgegh_runner_repos[0].name }}/actions/runners"
+    method: GET
+    headers:
+      Authorization: "token {{ _forgegh_runner_github_token }}"
+    status_code: 200
+  register: _forgegh_runner_listing
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  run_once: true
+
+- name: GitHub Runner | Select runners matching this instance name pattern
+  ansible.builtin.set_fact:
+    _forgegh_runner_managed_runners: >-
+      {{ (_forgegh_runner_listing.json.runners
+           if (_forgegh_runner_listing.json is mapping and _forgegh_runner_listing.json.runners is defined)
+           else []) | selectattr('name', 'regex', '^' ~ instance ~ '-')
+           | list }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner | Count current managed runners
+  ansible.builtin.set_fact:
+    _forgegh_runner_current_count: >-
+      {{ _forgegh_runner_managed_runners | length }}
+
+- name: GitHub Runner | Remove excess runners (above configured count)
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ _forgegh_runner_repos[0].owner }}/{{ _forgegh_runner_repos[0].name }}/actions/runners/{{ item }}"
+    method: DELETE
+    headers:
+      Authorization: "token {{ _forgegh_runner_github_token }}"
+    status_code: [204, 404]
+  loop: >-
+    {{ (_forgegh_runner_current_count - 1) | max(0) | int
+       | map('regex_replace', '^', '') |
+       map('regex_replace', '$', '') |
+       list }}
+  register: _forgegh_runner_remove_result
+  failed_when: false
+  changed_when: >-
+    _forgegh_runner_remove_result.status | default(0) == 204
+  when: _forgegh_runner_current_count > 1
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner | Register a new runner if below count
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ _forgegh_runner_repos[0].owner }}/{{ _forgegh_runner_repos[0].name }}/actions/runners/registration-token"
+    method: POST
+    headers:
+      Authorization: "token {{ _forgegh_runner_github_token }}"
+    status_code: [200]
+  register: _forgegh_runner_new_token
+  no_log: true
+  failed_when: false
+  run_once: true
+
+- name: GitHub Runner | Fail if new registration token cannot be obtained
+  ansible.builtin.assert:
+    that: _forgegh_runner_new_token.status == 200
+    fail_msg: >-
+      GitHub API returned HTTP {{ _forgegh_runner_new_token.status | default('none') }}
+      obtaining registration token.
+      Check the github_token in Vaultwarden item homelab-infra/apps/{{ instance }}.
+  when: _forgegh_runner_new_token.status != 200
+
+- name: GitHub Runner | Extract new registration token
+  ansible.builtin.set_fact:
+    _forgegh_runner_registration_token: >-
+      {{ _forgegh_runner_new_token.json.token
+         | default('', true) }}
+  no_log: true
+
+- name: GitHub Runner | Register the new runner
+  ansible.builtin.command:
+    cmd: /opt/runner/register-and-run.sh
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

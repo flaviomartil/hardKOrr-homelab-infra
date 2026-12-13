@@ -1,0 +1,75 @@
+---
+# GitHub Runner | Docker install.
+- name: GitHub Runner | Create project directory
+  ansible.builtin.file:
+    path: "{{ forgegh_runner_project_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: GitHub Runner | Create runner data directory
+  ansible.builtin.file:
+    path: "{{ app_config.app.data_path }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+
+- name: GitHub Runner | Include registration management
+  ansible.builtin.include_tasks: registration.yml
+
+- name: GitHub Runner | Install idempotent registration entrypoint
+  ansible.builtin.copy:
+    src: register-and-run.sh
+    dest: "{{ forgegh_runner_entrypoint }}"
+    owner: "1000"
+    group: "1000"
+    mode: "0550"
+  register: _forgegh_runner_entrypoint_file
+
+- name: GitHub Runner | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ forgegh_runner_project_dir }}"
+    compose_files:
+      - src: runner.env.j2
+        dest: "{{ forgegh_runner_env_file }}"
+        mode: "0600"
+      - src: docker-compose.yml.j2
+        dest: "{{ forgegh_runner_project_dir }}/docker-compose.yml"
+        mode: "0640"
+    compose_secrets: "{{ [_forgegh_runner_github_token | default('')] | select | list }}"
+    compose_recreate: >-
+      {{ _forgegh_runner_entrypoint_file.changed
+         or _forgegh_runner_registration_needs_reset | default(false) | bool }}
+
+- name: GitHub Runner | Read the runner's state
+  ansible.builtin.command:
+    argv: [docker, inspect, --format, "{{ '{{.State.Running}} {{.RestartCount}}' }}", "{{ instance }}-github-runner"]
+  register: _forgegh_runner_state
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: _forgegh_runner_state.rc == 0 and _forgegh_runner_state.stdout.split()[0] == 'true'
+
+- name: GitHub Runner | Give a failing runner time to restart
+  ansible.builtin.wait_for:
+    timeout: 15
+
+- name: GitHub Runner | Read the runner's state again
+  ansible.builtin.command:
+    argv: [docker, inspect, --format, "{{ '{{.State.Running}} {{.RestartCount}}' }}", "{{ instance }}-github-runner"]
+  register: _forgegh_runner_state_after
+  changed_when: false
+
+- name: GitHub Runner | Assert the runner stayed up
+  ansible.builtin.assert:
+    that:
+      - _forgegh_runner_state_after.stdout.split()[0] == 'true'
+      - _forgegh_runner_state_after.stdout.split()[1] == _forgegh_runner_state.stdout.split()[1]
+    fail_msg: >-
+      The GitHub runner restarted while Deploy watched it (running/restarts before
+      {{ _forgegh_runner_state.stdout }}, after {{ _forgegh_runner_state_after.stdout }}).
+      Read `docker logs {{ instance }}-github-runner` on the stack host.
+    quiet: true

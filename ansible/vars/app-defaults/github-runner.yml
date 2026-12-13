@@ -1,0 +1,64 @@
+---
+# GitHub Actions runner defaults.
+# The GitHub runner registers per-repository using fine-grained PATs with
+# "Administration (write)" permission. The token is stored in Vaultwarden
+# under homelab-infra/apps/<instance> as github_token.
+forgegh_runner_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm, docker-lxc]
+    impossible:
+      kubernetes: "GitHub Actions runner requires a Docker engine; native Kubernetes deployment is not supported in this issue."
+      native-lxc: "GitHub Actions runner requires a Docker engine; native LXC is not supported in this issue."
+      native-vm: "GitHub Actions runner requires a Docker engine; native VM is not supported in this issue."
+  stack: ci
+  app:
+    # One exact upstream version for both methods: the image tag.
+    image: ghcr.io/actions/runner:2.305.0
+    native_version: "2.305.0"
+    native_sha256: bb369fe1ecb50fdc983c0b1d993f19b0920df6e5864511892b3cdbf16d858b34
+    data_path: "/opt/{{ instance }}/data"
+    registration_config_path: "/opt/{{ instance }}/data/runner-config.yml"
+    registration_runner_path: "/opt/{{ instance }}/data/.runner"
+    registration_marker_path: "/opt/{{ instance }}/data/.homelab-infra-registered"
+    registration_env_path: "/opt/{{ instance }}/runner.env"
+    # Runner name pattern: <instance>-<repository>-<n>
+    runner_name: "{{ instance }}-github-runner"
+    # Default labels for the runner; instance config may override per-repository.
+    labels: "self-hosted,linux"
+    # GitHub configuration
+    github:
+      # Token source: read from Vaultwarden item homelab-infra/apps/<instance> as github_token
+      token_source: vaultwarden
+    # Docker-in-Docker image, run as a privileged sidecar for Docker and Kubernetes.
+    dind_image: docker:27-dind
+    storage: 1
+  # Used only when hosting.method is native.
+  proxmox:
+    guest_type: lxc
+    cores: 2
+    memory: 2048
+    disk_volume:
+      size: 16
+
+  # The recovery drill deploys these apps first: the runner registers with the named host.
+  drill:
+    requires: [forgejo]
+
+  routing:
+    proxy: none
+    access: internal
+    identity: none
+  # The runner is ephemeral: a fresh Deploy registers it again from the token in
+  # Vaultwarden, so nothing on it needs a recovery point. Off by default; a Kubernetes
+  # Deploy removes an existing backup CronJob. The keys below stay because the shared
+  # scheduler renders them either way.
+  backup:
+    enabled: false
+    schedule: "0 3 * * *"
+    retention_days: 14
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

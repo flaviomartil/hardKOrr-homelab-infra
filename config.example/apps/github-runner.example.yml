@@ -1,0 +1,9 @@
+# Config example for the GitHub Runner app.
+# This file is a runtime example - copy to config/apps/<instance>.yml and modify as needed.
+# The app config lists repositories as owner/name, each with a runner count and optional labels.
+
+repositories:
+  - owner: homelab-infra
+    name: test-repo
+    count: 2
+    labels: "self-hosted,linux"
